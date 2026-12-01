@@ -80,6 +80,18 @@ The app chooses between three modes from the current network state and applies t
 - **F12.** Adding, editing or removing a forward takes effect without restarting the service. Removing one closes its open connections.
 - **F13.** Saving a forward with a local port already in use is rejected, naming the conflicting forward or the failure.
 
+### Unraid integration (added in 1.1)
+
+An Unraid server can be connected so the user picks which Docker app ports to forward instead of typing addresses by hand.
+
+- **F19.** The server is one address and one API key, entered on a settings screen. The key is stored encrypted with the other secrets and is never displayed in full or logged.
+- **F20.** The container list comes from the server's GraphQL API at `/graphql`, authenticated with an `x-api-key` header. The query is `docker { containers { … } }`; the `dockerContainers` field shown on docs.unraid.net was removed in unraid-api v3.0.0 and fails on a current server.
+- **F21.** Listing containers happens on the Java network stack, so it works only while the phone is on the home network with local network access allowed. The forwards it creates are ordinary forwards and work in Home and Away mode alike. The screen says so plainly when the server cannot be reached.
+- **F22.** Each selected container port becomes a normal forward, tagged with the container name and port it came from. Hand-made forwards are never modified by a sync. Editing a generated forward's local port survives the next sync.
+- **F23.** The forward target is the address the phone can reach in both modes: the container's own address when it falls inside the tunnel's allowed IPs (macvlan or `br0`), otherwise the server address with the port the host published (a bridge container). A port with neither is shown as not forwardable, with the reason.
+- **F24.** A generated forward whose container has stopped or disappeared is switched off and kept, with the reason shown on the status screen. Nothing is deleted by a sync.
+- **F25.** Listing runs only when the user asks. There is no polling: the endpoint has no server-side cache, so every call queries the Docker daemon.
+
 ### HTTP proxy (optional)
 
 - **F14.** A local HTTP proxy with `CONNECT` support can be enabled on a configurable `127.0.0.1` port, protected by a username and password.
@@ -93,7 +105,7 @@ The app chooses between three modes from the current network state and applies t
 
 ## UI requirements
 
-The app has a status screen as its home and five configuration screens reached from a settings menu, plus a persistent notification. Built with Jetpack Compose and Material 3.
+The app has a status screen as its home and six configuration screens reached from a settings menu, plus a persistent notification. Built with Jetpack Compose and Material 3.
 
 ### Wireframes
 
@@ -112,6 +124,7 @@ Low-fidelity SVG wireframes are kept in the repository under [`docs/wireframes/`
 | [`08-proxy.svg`](wireframes/08-proxy.svg) | HTTP proxy |
 | [`09-behaviour.svg`](wireframes/09-behaviour.svg) | Behaviour |
 | [`10-notification.svg`](wireframes/10-notification.svg) | Ongoing notification, two example states |
+| [`11-unraid.svg`](wireframes/11-unraid.svg) | Unraid: the server, the key and the app port picker |
 
 ### Status screen
 
@@ -140,6 +153,7 @@ The overall state is one of these:
 - **Tunnel:** import a `.conf` file or paste from the clipboard, or edit the fields: private key (masked, never displayed in full), peer public key, endpoint, allowed IPs, tunnel address, DNS server and keepalive. Also the idle timeout and the keep-tunnel-up option.
 - **Home network:** the host name, the record type (TXT or A) and the expected value or address, with the result of the latest lookup. Optional probe host and port.
 - **Forwards:** a list with an enable switch per row, and add, edit and delete. The edit form has the fields from F9 and a Test button that opens a connection by the route currently in use and reports success or the error.
+- **Unraid:** the server address and API key with a test action, and a fingerprint confirmation the first time an HTTPS server is met (S10). Below, a refresh and one row per container port, each showing the address a forward would use, or the reason it cannot be forwarded (F23). Listing needs the home network (F21).
 - **Proxy:** enable switch, local port, username, and a generated password with a copy button.
 - **Behaviour:** start at boot, and notification options.
 
@@ -180,6 +194,9 @@ The owner accepts that any app on the phone can reach an enabled forward. A netw
 - **S6. Logging.** Logs contain forward names, modes, endpoint addresses and error reasons. They never contain keys, passwords or traffic content.
 - **S7. Imported configuration.** A `.conf` file is parsed defensively. Unknown or unsupported directives are reported to the user and not silently dropped. Clipboard text is not stored unless the user imports it.
 - **S8. Attack surface.** The only exported component is the launcher activity. No network service listens on any interface other than loopback.
+- **S9. Unraid API key.** Stored in the same Keystore-encrypted blob as the private key (S1), never shown in full, never logged (S6). The key needs only the `VIEWER` role: read access to everything except other API keys. A key created without `--roles` is silently `GUEST` and cannot read Docker at all, which the UI states where the key is entered.
+- **S10. Unraid transport.** Unraid's webGUI uses a self-signed certificate, so the platform trust store cannot vouch for it. The app pins the leaf certificate's SHA-256 fingerprint after the user confirms it once, and rejects any later change. An unpinned certificate is refused rather than accepted-then-asked, so the key is never sent to an unconfirmed server. Hostname matching is replaced by the pin, which identifies the key rather than a name. Plain `http://` is allowed only when the user types it.
+- **S11. Cleartext policy.** Cleartext traffic is permitted in the network security config. This affects only the Unraid call: the DNS check is raw UDP, and every forward, the proxy and the WireGuard socket live in the Go engine, whose sockets the platform policy does not govern.
 
 ## Go library changes
 
@@ -218,6 +235,11 @@ The app is done for v1 when tests A1 to A12 pass on a real device, once on the h
 | A10 | Edit a forward's target while running | New connections use it; no service restart |
 | A11 | Endpoint hostname changes address | After a network change, the tunnel comes up to the new address |
 | A12 | On the home network, switch the home check from a TXT record to an A record | Home is detected with either record type |
+| A13 | On the home network, list containers and select two app ports | Two forwards appear, enabled, targeting the addresses the picker showed |
+| A14 | Stop one of those containers on Unraid and re-sync | Its forward is switched off with the reason shown; the row and its local port are kept |
+| A15 | On cellular, use a forward created from a bridge container | Works through the tunnel at the server address and the published port |
+| A16 | Point the app at a server presenting a different certificate | The connection is refused as a changed certificate until a new pin is confirmed (S10) |
+| A17 | Edit a generated forward's local port, then re-sync | The edited local port and the hand-made forwards are unchanged |
 
 ### Build prerequisites
 
@@ -245,3 +267,11 @@ The repository is `ed/wireplug` on `git.metalmind.org` and is created as part of
 - One WireGuard connection and one home DNS check; several destinations are reached through separate forwards.
 - The idle timeout default is 60 s.
 - The repository is git.metalmind.org/ed/wireplug, and the APK is published there as a release.
+
+For the Unraid integration (1.1):
+
+- One server per install, matching the one tunnel and one home network.
+- Containers are keyed by name, not by the API's `id`. That id is derived from the flash GUID and the host name, so it changes when the box is renamed or a container is recreated by a template update, which would orphan every generated forward.
+- Listing is done on the Java network stack and is home-network only. The Go engine is unchanged: it has no HTTP client, and adding one would duplicate routing that already works.
+- A generated forward that the server no longer supports is switched off and kept, never deleted (F24).
+- The local port of a generated forward is the container port when it is free, so the phone-side port usually matches the app's usual one (F22).

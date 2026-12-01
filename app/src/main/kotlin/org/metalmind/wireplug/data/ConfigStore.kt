@@ -66,7 +66,11 @@ class ConfigStore(context: Context) {
             startAtBoot = prefs.getBoolean("startAtBoot", false),
             notificationDetail = prefs.getBoolean("notificationDetail", true),
         )
-        return AppConfig(tunnel, home, forwards, proxy, behaviour)
+        val unraid = UnraidSettings.fromJson(
+            prefs.getString("unraid", null)?.let { JSONObject(it) },
+            apiKey = secrets.optString("unraidApiKey"),
+        )
+        return AppConfig(tunnel, home, forwards, proxy, behaviour, unraid)
     }
 
     private fun save(c: AppConfig) {
@@ -74,12 +78,14 @@ class ConfigStore(context: Context) {
             put("privateKey", c.tunnel.privateKey)
             put("presharedKey", c.tunnel.presharedKey)
             put("proxyPassword", c.proxy.password)
+            put("unraidApiKey", c.unraid.apiKey)
         }
         prefs.edit()
             .putString("secrets", crypto.encrypt(secrets.toString()))
             .putString("tunnel", c.tunnel.toPublicJson().toString())
             .putString("home", c.home.toJson().toString())
             .putString("forwards", c.forwardsToJson().toString())
+            .putString("unraid", c.unraid.toJson().toString())
             .putString("proxy", JSONObject().apply {
                 put("enabled", c.proxy.enabled)
                 put("port", c.proxy.port)

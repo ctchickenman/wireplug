@@ -73,6 +73,15 @@ fun SettingsScreen(store: ConfigStore, go: (Screen) -> Unit, back: () -> Unit) {
         val n = cfg.forwards.size
         NavRow("Forwards", "$n forward${if (n == 1) "" else "s"}, ${cfg.forwards.count { it.enabled }} enabled") { go(Screen.Forwards) }
         HorizontalDivider()
+        val sel = cfg.unraid.selections.size
+        NavRow(
+            "Unraid",
+            if (cfg.unraid.isConfigured)
+                "${cfg.unraid.baseUrl.removePrefix("https://").removePrefix("http://")} · " +
+                    "$sel app port${if (sel == 1) "" else "s"}"
+            else "Not configured",
+        ) { go(Screen.Unraid) }
+        HorizontalDivider()
         NavRow("HTTP proxy", if (cfg.proxy.enabled) "On · port ${cfg.proxy.port}" else "Off") { go(Screen.Proxy) }
         HorizontalDivider()
         NavRow("Behaviour", "Start at boot, notification") { go(Screen.Behaviour) }
@@ -388,6 +397,10 @@ fun EditForwardScreen(store: ConfigStore, id: String?, back: () -> Unit) {
         }
         Text("An IP address, not a host name. The same address is used at home and through the tunnel.", style = MaterialTheme.typography.bodySmall)
         SwitchRow("Enabled", null, enabled) { enabled = it }
+        existing?.source?.let { src ->
+            InfoNote("Created from Unraid (${src.container} port ${src.port}). A re-sync updates this row's target; your edits to the local port are kept.")
+        }
+        existing?.note?.takeIf { it.isNotBlank() }?.let { ErrorNote("Switched off: $it") }
         error?.let { ErrorNote(it) }
 
         Row(verticalAlignment = Alignment.CenterVertically) {

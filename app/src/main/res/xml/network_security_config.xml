@@ -1,0 +1,21 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Cleartext is permitted because the only Java-stack HTTP request WirePlug
+    ever makes is the Unraid API call, and Unraid serves /graphql over plain
+    HTTP on the LAN as well as HTTPS. Nothing else is affected:
+
+      - the home DNS check is raw UDP on port 53;
+      - every forward, the proxy and the WireGuard socket live in the Go
+        engine, and Go sockets are not governed by this policy at all;
+      - the HTTP proxy is a server-side socket that the engine reads directly.
+
+    HTTPS to the server is still pinned to a user-confirmed certificate, so a
+    server configured for TLS never sends the API key in the clear.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true">
+        <trust-anchors>
+            <certificates src="system" />
+        </trust-anchors>
+    </base-config>
+</network-security-config>

@@ -77,4 +77,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    // The unit-test android.jar only stubs org.json and throws on use, so the
+    // Unraid parser tests need the real implementation on the classpath.
+    testImplementation(libs.json)
 }
