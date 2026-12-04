@@ -99,46 +99,21 @@ data class ContainerPort(val privatePort: Int, val publicPort: Int?, val type: S
 
 // --- address helpers ---
 
+/**
+ * True when two IPv4 addresses sit on the same /24. Home networks are /24 in
+ * practice, and this is the only way to tell a macvlan address the phone can
+ * reach from a Docker bridge address it cannot: the tunnel's allowed IPs are
+ * often 0.0.0.0/0 and so prove nothing.
+ */
+fun sameSubnet(a: String, b: String): Boolean {
+    if (!isIpV4(a) || !isIpV4(b)) return false
+    return a.substringBeforeLast('.') == b.substringBeforeLast('.')
+}
+
 /** True when [ip] is an IPv4 literal. */
 fun isIpV4(ip: String): Boolean {
     val p = ip.split('.')
     return p.size == 4 && p.all { it.isNotEmpty() && it.length <= 3 && it.all(Char::isDigit) && it.toInt() <= 255 }
-}
-
-private fun ipToLong(ip: String): Long? {
-    val p = ip.split('.')
-    if (p.size != 4 || !p.all { it.isNotEmpty() && it.length <= 3 && it.all(Char::isDigit) }) return null
-    var v = 0L
-    for (s in p) {
-        val n = s.toInt()
-        if (n > 255) return null
-        v = (v shl 8) or n.toLong()
-    }
-    return v
-}
-
-/**
- * True when [ip] falls inside one of [cidrs], each "a.b.c.d/len" or a bare
- * address. Used to decide whether a container's own address is reachable the
- * same way the tunnel reaches the LAN (F9, F15).
- */
-fun ipInCidrs(ip: String, cidrs: List<String>): Boolean {
-    val v = ipToLong(ip) ?: return false
-    for (entry in cidrs) {
-        val t = entry.trim()
-        if (t.isEmpty()) continue
-        val slash = t.indexOf('/')
-        if (slash < 0) {
-            if (ipToLong(t) == v) return true
-            continue
-        }
-        val base = ipToLong(t.substring(0, slash)) ?: continue
-        val bits = t.substring(slash + 1).toIntOrNull() ?: continue
-        if (bits !in 0..32) continue
-        val mask = if (bits == 0) 0L else (0xFFFFFFFFL shl (32 - bits)) and 0xFFFFFFFFL
-        if ((base and mask) == (v and mask)) return true
-    }
-    return false
 }
 
 /** Splits the tunnel's allowedIPs setting into entries. */

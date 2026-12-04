@@ -32,7 +32,7 @@ class UnraidPlanTest {
     @Test
     fun bridgeUsesThePublishedPort() {
         val c = container("plex", "bridge", listOf(ContainerPort(32400, 32410, "TCP")), ips = listOf("172.17.0.5"))
-        val r = UnraidPlan.targetFor(c, 32400, server, allowed)
+        val r = UnraidPlan.targetFor(c, 32400, server)
         assertNotNull(r.target)
         assertEquals("192.168.1.50", r.target!!.ip)
         assertEquals(32410, r.target!!.port)
@@ -42,7 +42,7 @@ class UnraidPlanTest {
     @Test
     fun macvlanUsesItsOwnLanAddress() {
         val c = container("jellyfin", "br0", listOf(ContainerPort(8096, null, "TCP")), ips = listOf("192.168.1.77"))
-        val r = UnraidPlan.targetFor(c, 8096, server, allowed)
+        val r = UnraidPlan.targetFor(c, 8096, server)
         assertEquals("192.168.1.77", r.target!!.ip)
         assertEquals(8096, r.target!!.port)
         assertEquals("container address", r.target!!.how)
@@ -51,7 +51,7 @@ class UnraidPlanTest {
     @Test
     fun hostModeTargetsTheServer() {
         val c = container("portainer", "host", listOf(ContainerPort(9443, null, "TCP")))
-        val r = UnraidPlan.targetFor(c, 9443, server, allowed)
+        val r = UnraidPlan.targetFor(c, 9443, server)
         assertEquals(server, r.target!!.ip)
         assertEquals(9443, r.target!!.port)
     }
@@ -59,15 +59,15 @@ class UnraidPlanTest {
     @Test
     fun bridgeWithoutPublishedPortIsBlocked() {
         val c = container("internal", "bridge", listOf(ContainerPort(9000, null, "TCP")), ips = listOf("172.17.0.9"))
-        val r = UnraidPlan.targetFor(c, 9000, server, allowed)
+        val r = UnraidPlan.targetFor(c, 9000, server)
         assertFalse(r.ok)
-        assertTrue(r.reason, r.reason.contains("outside"))
+        assertTrue(r.reason, r.reason.contains("reachable on the server"))
     }
 
     @Test
     fun stoppedContainerIsBlocked() {
         val c = container("stopped", "bridge", listOf(ContainerPort(80, 8080, "TCP")), state = "EXITED")
-        val r = UnraidPlan.targetFor(c, 80, server, allowed)
+        val r = UnraidPlan.targetFor(c, 80, server)
         assertFalse(r.ok)
         assertTrue(r.reason, r.reason.contains("exited"))
     }
@@ -75,15 +75,27 @@ class UnraidPlanTest {
     @Test
     fun udpPortsAreNotOffered() {
         val c = container("dns", "bridge", listOf(ContainerPort(53, 5353, "UDP")))
-        assertTrue(UnraidPlan.optionsFor(c, server, allowed).isEmpty())
+        assertTrue(UnraidPlan.optionsFor(c, server).isEmpty())
     }
 
     @Test
-    fun containerInsideAllowedIpsWinsOverPublishedPort() {
-        // allowedIPs covering the docker bridge means the tunnel claims it too.
+    fun publishedPortWinsEvenWhenTheBridgeAddressLooksInScope() {
+        // Guards the shipped bug: allowedIPs of 0.0.0.0/0 made the Docker bridge
+        // address look reachable, so forwards went to an unrouted 172.17.x
+        // address instead of the port the host published on its own address.
         val c = container("odd", "bridge", listOf(ContainerPort(8080, 18080, "TCP")), ips = listOf("172.17.0.4"))
-        val r = UnraidPlan.targetFor(c, 8080, server, listOf("172.17.0.0/16"))
-        assertEquals("172.17.0.4", r.target!!.ip)
+        val r = UnraidPlan.targetFor(c, 8080, server)
+        assertEquals("192.168.1.50", r.target!!.ip)
+        assertEquals(18080, r.target!!.port)
+        assertEquals("published port", r.target!!.how)
+    }
+
+    @Test
+    fun bridgeAddressOffTheServerSubnetIsNotForwardable() {
+        val c = container("odd", "bridge", listOf(ContainerPort(8080, null, "TCP")), ips = listOf("172.17.0.4"))
+        val r = UnraidPlan.targetFor(c, 8080, "10.20.30.40")
+        assertFalse(r.ok)
+        assertTrue(r.reason, r.reason.contains("172.17.0.4"))
     }
 
     // --- local port allocation ---
@@ -103,7 +115,7 @@ class UnraidPlanTest {
         selections: List<ContainerSelection>,
         existing: List<Forward> = emptyList(),
         proxyEnabled: Boolean = false,
-    ) = UnraidPlan.planForwards(containers, selections, existing, server, allowed, 8888, proxyEnabled)
+    ) = UnraidPlan.planForwards(containers, selections, existing, server, 8888, proxyEnabled)
 
     @Test
     fun selectionCreatesAForward() {
@@ -192,13 +204,11 @@ class UnraidPlanTest {
     // --- address helpers ---
 
     @Test
-    fun cidrMatching() {
-        assertTrue(ipInCidrs("192.168.1.7", listOf("192.168.1.0/24")))
-        assertTrue(ipInCidrs("10.8.0.2", listOf("10.8.0.2/32")))
-        assertTrue(ipInCidrs("1.2.3.4", listOf("0.0.0.0/0")))
-        assertFalse(ipInCidrs("172.17.0.5", listOf("192.168.1.0/24")))
-        assertTrue(ipInCidrs("192.168.1.9", listOf("192.168.1.9")))
-        assertFalse(ipInCidrs("not-an-ip", listOf("192.168.1.0/24")))
+    fun subnetMatchSeparatesLanFromDockerBridge() {
+        assertTrue(sameSubnet("192.168.1.77", "192.168.1.50"))
+        assertFalse(sameSubnet("172.17.0.4", "192.168.1.50"))
+        assertFalse(sameSubnet("10.8.0.2", "192.168.1.50"))
+        assertFalse(sameSubnet("not-an-ip", "192.168.1.50"))
     }
 
     @Test

@@ -92,7 +92,6 @@ fun UnraidScreen(store: ConfigStore, back: () -> Unit) {
             selections = s.selections,
             existing = store.current.forwards,
             serverIp = ip,
-            allowed = allowed,
             proxyPort = store.current.proxy.port,
             proxyEnabled = store.current.proxy.enabled,
         )
@@ -240,7 +239,7 @@ fun UnraidScreen(store: ConfigStore, back: () -> Unit) {
             skipped.forEach { Text("Skipped: $it", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error) }
             listed.sortedBy { it.name }.forEachIndexed { i, c ->
                 if (i > 0) HorizontalDivider()
-                val opts = UnraidPlan.optionsFor(c, serverIp, allowed)
+                val opts = UnraidPlan.optionsFor(c, serverIp)
                 Column(
                     Modifier
                         .fillMaxWidth()
