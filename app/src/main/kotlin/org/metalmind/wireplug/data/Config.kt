@@ -124,6 +124,10 @@ data class Forward(
     val remoteIp: String = "",
     val remotePort: Int = 0,
     val enabled: Boolean = true,
+    /** Set when a Unraid re-sync created the row, so the next sync finds it. */
+    val source: ForwardSource? = null,
+    /** Why a generated row was switched off, shown on the status screen. */
+    val note: String = "",
 ) {
     val localAddr: String get() = "127.0.0.1:$localPort"
     val remoteAddr: String get() = if (remoteIp.contains(':')) "[$remoteIp]:$remotePort" else "$remoteIp:$remotePort"
@@ -135,6 +139,8 @@ data class Forward(
         put("remoteIp", remoteIp)
         put("remotePort", remotePort)
         put("enabled", enabled)
+        source?.let { put("source", it.toJson()) }
+        if (note.isNotEmpty()) put("note", note)
     }
 
     companion object {
@@ -145,6 +151,8 @@ data class Forward(
             remoteIp = o.optString("remoteIp"),
             remotePort = o.optInt("remotePort"),
             enabled = o.optBoolean("enabled", true),
+            source = ForwardSource.fromJson(o.optJSONObject("source")),
+            note = o.optString("note"),
         )
     }
 }
@@ -170,6 +178,7 @@ data class AppConfig(
     val forwards: List<Forward> = emptyList(),
     val proxy: ProxySettings = ProxySettings(),
     val behaviour: Behaviour = Behaviour(),
+    val unraid: UnraidSettings = UnraidSettings(),
 ) {
     /** F16: the service runs only with the main switch on and something enabled. */
     val shouldRun: Boolean

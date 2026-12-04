@@ -116,6 +116,10 @@ fun StatusScreen(store: ConfigStore, go: (Screen) -> Unit) {
             if (cfg.behaviour.mainSwitch && !cfg.shouldRun) {
                 add(Warning("No forward or proxy is enabled, so the service is not running", "Fix") { go(Screen.Forwards) })
             }
+            val stale = cfg.forwards.count { it.source != null && !it.enabled && it.note.isNotBlank() }
+            if (stale > 0) {
+                add(Warning("$stale Unraid forward${if (stale == 1) "" else "s"} switched off by the last sync", "Review") { go(Screen.Unraid) })
+            }
             for ((id, msg) in errors) {
                 val name = if (id == "proxy") "HTTP proxy" else cfg.forwards.find { it.id == id }?.name ?: "Forward"
                 add(Warning("$name: $msg", "Edit") { go(if (id == "proxy") Screen.Proxy else Screen.EditForward(id)) })
@@ -198,7 +202,7 @@ fun StatusScreen(store: ConfigStore, go: (Screen) -> Unit) {
                         Text(f.name, style = MaterialTheme.typography.titleSmall)
                         Text(":${f.localPort}  →  ${f.remoteAddr}", style = MaterialTheme.typography.bodySmall, fontFamily = FontFamily.Monospace)
                         val state = when {
-                            !f.enabled -> "Disabled"
+                            !f.enabled -> "Disabled" + (if (f.note.isNotBlank()) " · ${f.note}" else "")
                             errors.containsKey(f.id) -> "Error: ${errors[f.id]}"
                             !running -> "Not running"
                             fs != null -> "Listening · ${fs.connections} open"

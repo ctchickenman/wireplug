@@ -266,6 +266,7 @@ def settings():
     for t, sub in [("Tunnel", "vpn.example.org:51820"),
                    ("Home network", "internal.domain · TXT record"),
                    ("Forwards", "3 forwards, 2 enabled"),
+                   ("Unraid", "https://192.168.1.5 · 2 app ports"),
                    ("HTTP proxy", "On · port 8888"),
                    ("Behaviour", "Start at boot, notification")]:
         s.row(t, sub, trailing="chevron", h=60)
@@ -409,10 +410,53 @@ def notification():
     return s
 
 
+def unraid():
+    s = Screen("11 · Unraid")
+    s.appbar("Unraid", action="Save")
+    s.note(["Pick which app ports to forward. Listing the",
+            "containers needs the home network; the",
+            "forwards it creates work in both modes."])
+    s.section("Server")
+    s.fields([("Server address", "https://192.168.1.5", True)])
+    s.fields([("API key", "••••••••••••••••••••  Show", True)])
+    s.add(T(PAD, s.y + 10, "Create it with the VIEWER role in Settings → API Keys", 10.5, 400, MID))
+    s.y += 22
+    half = (W - 2 * PAD - 8) / 2
+    s.add(button(PAD, s.y, half, "Test connection"))
+    s.add(button(PAD + half + 8, s.y, half, "Refresh"))
+    s.y += 36 + 14
+    s.section("Docker apps")
+    s.add(T(PAD, s.y + 10, "In use: 192.168.1.5 · allowed IPs 192.168.1.0/24", 10.5, 400, MID))
+    s.y += 24
+    for name, state, rows in [
+        ("plex", None, [(True, "32400", "→ 192.168.1.50:32400  published port")]),
+        ("jellyfin", None, [(False, "8096", "→ 192.168.1.77:8096  container address")]),
+        ("sonarr", "EXITED", [(False, "8989", "container is exited")]),
+    ]:
+        s.add(T(PAD, s.y + 14, name, 14, 500))
+        if state:
+            s.add(chip(W - PAD, s.y + 2, state, anchor="end"))
+        s.y += 22
+        for on, port, detail in rows:
+            s.add(R(PAD + 4, s.y, 15, 15, 3, fill=(INK if on else PAPER), stroke=INK, sw=1.4))
+            if on:
+                s.add(f'<path d="M{PAD + 7},{s.y + 8} L{PAD + 10},{s.y + 12} L{PAD + 16},{s.y + 4}" '
+                      f'fill="none" stroke="{PAPER}" stroke-width="1.8"/>')
+            s.add(T(PAD + 28, s.y + 12, port, 12.5, 400, INK, mono=True))
+            s.add(T(PAD + 28, s.y + 27, detail, 10.5, 400, MID, mono=True))
+            s.y += 36
+        s.add(L(PAD, s.y, W - PAD, s.y, "#dadce0"))
+        s.y += 8
+    s.note(["A row the server no longer supports is switched",
+            "off and kept, never deleted."])
+    return s
+
+
 SCREENS = [("01-status-away", status_away), ("02-status-home", status_home),
            ("03-settings", settings), ("04-tunnel", tunnel), ("05-home-network", home_network),
            ("06-forwards", forwards), ("07-edit-forward", edit_forward), ("08-proxy", proxy),
-           ("09-behaviour", behaviour), ("10-notification", notification)]
+           ("09-behaviour", behaviour), ("10-notification", notification),
+           ("11-unraid", unraid)]
 
 os.makedirs(OUT, exist_ok=True)
 built = []

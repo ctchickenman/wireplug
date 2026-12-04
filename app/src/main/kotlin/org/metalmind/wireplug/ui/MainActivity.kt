@@ -19,6 +19,7 @@ sealed interface Screen {
     data class EditForward(val id: String?) : Screen
     data object Proxy : Screen
     data object Behaviour : Screen
+    data object Unraid : Screen
 }
 
 class MainActivity : ComponentActivity() {
@@ -53,5 +54,6 @@ private fun App(app: WirePlugApp) {
         is Screen.EditForward -> EditForwardScreen(store, s.id, back)
         Screen.Proxy -> ProxyScreen(store, back)
         Screen.Behaviour -> BehaviourScreen(store, back)
+        Screen.Unraid -> UnraidScreen(store, back)
     }
 }

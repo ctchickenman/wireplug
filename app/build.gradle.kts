@@ -23,8 +23,8 @@ android {
         applicationId = "org.metalmind.wireplug"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.0.1"
+        versionCode = 4
+        versionName = "1.1.0-rc2"
     }
 
     signingConfigs {
@@ -77,4 +77,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.android)
 
     testImplementation(libs.junit)
+    // The unit-test android.jar only stubs org.json and throws on use, so the
+    // Unraid parser tests need the real implementation on the classpath.
+    testImplementation(libs.json)
 }
